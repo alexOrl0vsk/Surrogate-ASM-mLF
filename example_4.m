@@ -230,18 +230,7 @@ if AS.r == 1                          % if LFT has a single active variable, fac
     G_lfr_horner = sym2lfr(g_horner);
     G_horner_1 = minlfr1(G_lfr_horner);
     ROM_horner = lfr2rob(G_horner_1);
-    % [aa_horner,bb_horner,cc_horner,dd_horner,unc_horner] = lfrdata(G_lfr_horner);
-    % figure,plot(bb/max(abs(bb(:))),'rd');hold on ; plot(cc/max(abs(cc(:))),'bs'); grid on;
-    % xlabel("index j", 'Interpreter', 'latex', 'FontSize', 10);
-    % title("Normalized LFR entries", 'Interpreter', 'latex', 'FontSize', 10);
-    % legend("B(j)","C(j)", 'Interpreter', 'latex', 'FontSize', 10);
-    % figure,plot(abs(eig(aa))/max(abs(eig(aa))),'rd');hold on ; grid on;
-    % xlabel("index j", 'Interpreter', 'latex', 'FontSize', 10);
-    % title("Normalized LFR entries", 'Interpreter', 'latex', 'FontSize', 10);
-    % legend("$\lambda(A)$",, 'Interpreter', 'latex', 'FontSize', 10);
-    % figure,sigma(ROM_horner,'bd');hold on
 end
-
 
 G_lfr = sym2lfr(G_sym2);
 G_lfr_1 = minlfr1(G_lfr);
@@ -272,20 +261,13 @@ e1_opt.param_val = param_val_1;
 % e1_opt.save_name = "bode1.png";
 % plot_error_sys_stab(e1_opt);
 
-
-
 % Simulation error 
 stab_opt = [];
 stab_opt.tol = 10;
 stab_opt.offset = 0;
 
-
-
-
 [H_e, FOM1, ROM1, ROM1_stab] = force_stab_AS(FOM.sys, ROM, param_val_1, U1, stab_opt);
-
 plot_sim_error(FOM1, ROM1_stab)
-
 
 %% Error sys one long
 min_ = -1;
@@ -324,7 +306,7 @@ semilogx(omega,wrapTo360(squeeze(phase_ROM_stab)),'b--', 'LineWidth', 1.2);grid 
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
 ylabel("phase [deg]",'Interpreter','latex','FontSize',12);
 legend(t2,[s1,s2,s3],'Location','best', 'interpreter','latex','FontSize',12)
-exportgraphics(gcf, "Bode_1.png", "Resolution", 600);
+% exportgraphics(gcf, "Bode_1.png", "Resolution", 600);
 
 % figure, t = tiledlayout(2,2,'TileSpacing','compact','Padding','tight');
 % t1 = nexttile(t,[1,2]);
@@ -335,7 +317,7 @@ ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
 legend("$\Sigma - \Sigma_r$", "$\Sigma - \Sigma_r^{{-}}$", 'Location','ne', 'interpreter','latex','FontSize',14)
 title(t1,"Error Bode for "+ param_str,'Interpreter','latex','FontSize',14);
-exportgraphics(gcf, "Bode_error_1.png", "Resolution", 600);
+% exportgraphics(gcf, "Bode_error_1.png", "Resolution", 600);
 
 step_t = 120;
 [step_fom, t_fom] = step(FOM1,step_t);
@@ -353,7 +335,7 @@ ylabel("y(t) [m] ",'Interpreter','latex','FontSize',12);
 grid on;ylim([0,1.1*max(max(step_fom), max(step_rom_stab))]);
 xlim([0, min([step_t,t_fom(end),t_rom(end),t_stab(end)])])
 legend("FOM","ROM","$\mathrm{ROM}_{\mathbf{-}}$",'Location','ne','interpreter','latex','FontSize',12);
-exportgraphics(gcf, "Step1.png", "Resolution", 600);
+% exportgraphics(gcf, "Step1.png", "Resolution", 600);
 
 % t3 = nexttile(); 
 figure
@@ -361,7 +343,7 @@ pzmap(FOM1,'k'); hold on;
 pzmap(ROM1,'r'); 
 pzmap(ROM1_stab,'b'); 
 legend("FOM","ROM","$\mathrm{ROM}\_{-}$",'Location','best','interpreter','latex','FontSize',12);
-exportgraphics(gcf, "PZ1.png", "Resolution", 600);
+% exportgraphics(gcf, "PZ1.png", "Resolution", 600);
 %% Error system many
 n_trials = 50;
 min_ = -1;
@@ -413,7 +395,7 @@ semilogx(omega,errors_mag); grid;
 ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
 title("Bode for the error system $\Sigma - \Sigma_{r}$",'Interpreter','latex','FontSize',14);
-exportgraphics(gcf, "Bode_many_rom.png", "Resolution", 600);
+% exportgraphics(gcf, "Bode_many_rom.png", "Resolution", 600);
 
 % 
 figure, t = tiledlayout(1,1,'TileSpacing','compact','Padding','compact');
@@ -422,6 +404,6 @@ semilogx(omega,errors_mag_stab); grid;
 ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
 title("Bode for the error system $\Sigma - \Sigma_{r}^{{-}}$ ",'Interpreter','latex','FontSize',14);
-exportgraphics(gcf, "Bode_many_rom_stab.png", "Resolution", 600);
+% exportgraphics(gcf, "Bode_many_rom_stab.png", "Resolution", 600);
 
 

@@ -10,6 +10,8 @@
 - Example 2: Synthetic function active subspace (AS) surrogate (adapted from [arXiv:1304.2070](https://arxiv.org/pdf/1304.2070)).
 - Example 3: AS mLF surrogate for the simplified MSD.
 - Example 4: Lightly damped MSD AS mLF surrogate + stability enforcement for the interpolant (see reference #3).
+- ASM_compare: Simple MSD simulation: mLF vs ASM mLF   
+- ASM_compare2: Lightly damped MSD simulation: mLF vs ASM mLF   
 
 ## Notes
 - (Linear) MSD benchmark system is defined as in reference #1.

@@ -1,4 +1,4 @@
-%% Lightly damped MSD: setup 
+%% Lightly damped MSD: Loewner pROM vs ASM Loewner pROM
 clc,clear,close all 
 rng(42) 
 params = get_msd_params(50); % 50 masses default params
@@ -140,7 +140,6 @@ end
 %% Exploit the active subspace
 % AS.r = 2;
 U1 = U(:, 1:AS.r)        % U1 is (n_p x n_r) = (3 x 2)
-U2 = U(:, AS.r+1:end);
 
 % x is (N_evals, x_act + 1)
 config.ASM = true;
@@ -163,13 +162,6 @@ config.ord_obj = [];
 %% LFR ASM
 info = AS_out.loew_info;
 [g,g_info] = mlf.tf_monomial(info.pc,info.w,info.c,false);         % Loewner tf in monomial basis
-% [g2,g_info2] = mlf.tf_lagrangian(info.pc,info.w,info.c,false);     % in Lagrange
-% [Hr,info_r] = mlf.make_realization_mon(info.pc,info.w,info.c)    % realization 
-
-% Lagrange nodes location can affect the conditioning of the LFR:
-% info.pc{1}
-% info.pc{2}
-
 % Drop round off imag noise below tolerance (noise grows with pROM order)
 max_imag = max(  max(abs(imag(g_info.num_coeff(:))))  ,  max(abs(imag(g_info.den_coeff(:))))   );
 imag_tol = 1e-5;
@@ -199,39 +191,18 @@ end
 
 G_sym2 = simplify(G_sym_sub);
 
-if AS.r == 1                          % if LFT has a single active variable, factor d_x1 in Horner form 
-    [n_sym,d_sym] = numden(G_sym2);
-    n_horner = horner(n_sym, d_x1);
-    d_horner = horner(d_sym, d_x1);
-    g_horner = n_horner / d_horner ;
-    G_lfr_horner = sym2lfr(g_horner);
-    G_horner_1 = minlfr1(G_lfr_horner);
-    ROM_horner = lfr2rob(G_horner_1);
-    % [aa_horner,bb_horner,cc_horner,dd_horner,unc_horner] = lfrdata(G_lfr_horner);
-    % figure,plot(bb/max(abs(bb(:))),'rd');hold on ; plot(cc/max(abs(cc(:))),'bs'); grid on;
-    % xlabel("index j", 'Interpreter', 'latex', 'FontSize', 10);
-    % title("Normalized LFR entries", 'Interpreter', 'latex', 'FontSize', 10);
-    % legend("B(j)","C(j)", 'Interpreter', 'latex', 'FontSize', 10);
-    % figure,plot(abs(eig(aa))/max(abs(eig(aa))),'rd');hold on ; grid on;
-    % xlabel("index j", 'Interpreter', 'latex', 'FontSize', 10);
-    % title("Normalized LFR entries", 'Interpreter', 'latex', 'FontSize', 10);
-    % legend("$\lambda(A)$",, 'Interpreter', 'latex', 'FontSize', 10);
-    % figure,sigma(ROM_horner,'bd');hold on
-end
-
 
 G_lfr = sym2lfr(G_sym2);
 G_lfr_1 = minlfr1(G_lfr);
-AS_loew.ROM = lfr2rob(G_lfr_1)       % U1 is (n_p x n_r) = (3 x 2)
+AS_loew.ROM = lfr2rob(G_lfr_1);       % U1 is (n_p x n_r) = (3 x 1)
 
-
+AS_loew.ROM
 %% Simulation 
 FOM = get_FOM_msd(params);
 p_val1 = -1 + 2.*rand(1,3);
 
 FOM1 = usubs(FOM.sys,'d_m',p_val1(1),'d_k',p_val1(2),'d_c',p_val1(3));
 ROM1 = usubs(ROM,'d_m',p_val1(1),'d_k',p_val1(2),'d_c',p_val1(3));
-
 
 d_AS = p_val1 * U1;  % active parameter (1, n_r) 
 
@@ -253,22 +224,29 @@ stab_opt.offset = 0;
 [ROM1_stab, ~] = stabsep(minreal(ROM1),'SepTol',stab_opt.tol,'Offset',stab_opt.offset);
 [ROM2_stab, ~] = stabsep(minreal(ROM2),'SepTol',stab_opt.tol,'Offset',stab_opt.offset);
 
+sim_config = [];
 sim_config.FOM = FOM1;
-sim_config.ROM1 = ROM1_stab;        % Loewner pROM
+sim_config.ROM1 = ROM1_stab;        % Loewner pROM order (14 1 1 1)
 sim_config.ROM2 = ROM2_stab;        % ASM Loewner pROM
+sim_config.rom_lbls = ["mLF order ("+num2str(out.loew_info.ord)+")", "ASM mLF order ("+num2str(AS_out.loew_info.ord)+")"];
+sim_config.fig_name = "Lightly damped MSD";
+sim_config.fig_size = [100,100, 800, 600];
 
-N_id = 1000;
-
+N_id = 1000; 
+T_end = 100;
+sim_config.sim_time = linspace(0,T_end,N_id)';
 
 sim_config.input = idinput(N_id,'rgs');
 sim_config.input_name = "RGS";
 
+sim_config.input = idinput(N_id,'sine',[0.01, 1],[-10 10],[100,10,1]); 
+sim_config.input_name = "Multisine";
 
-% sim_config.input = idinput(N_id,'sine',[0.01 100],[-10 10],[100,10,1]); 
-% sim_config.input_name = "Multisine";
-sim_config.sim_time = linspace(0,100,N_id)';
+% clock = 10;
+% sim_config.input =  idinput(N_id,'prbs',[0 1/clock],[-10 10]); % 
+% sim_config.input_name = "PRBS clock = "+num2str(clock);
 
-sim_config.fig_size = [100,100, 800, 600];
+
 
 
 plot_sim_compare(sim_config)

@@ -100,12 +100,12 @@ symz.g2_smpl = simplify(symz.g2);
 symz.g1_lfr = sym2lfr(symz.g1_smpl);
 symz.g2_lfr = sym2lfr(symz.g2_smpl);
 
-symz.g1_lfr1 = minlfr1(symz.g1_lfr);      % \Delta size 42
+symz.g1_lfr1 = minlfr1(symz.g1_lfr);      % \Delta size 42 
 symz.g2_lfr1 = minlfr1(symz.g2_lfr);   
 symz.g1_lfr1_nd = minlfr(symz.g1_lfr1);   % \Delta size 7
 symz.g2_lfr1_nd = minlfr(symz.g2_lfr1); 
 
-ROM = lfr2rob(symz.g1_lfr1);
+ROM = lfr2rob(symz.g1_lfr1_nd);
 ROM2 = lfr2rob(symz.g2_lfr1_nd);
 
 % [a,b,c,d,dd] = lfrdata(symz.g1_lfr1_nd)
@@ -124,8 +124,8 @@ e1_opt.omega = omega;
 e1_opt.param_val = param_val1;
 
 e1_opt.save = false;
-% e1_opt.fig_size = [100,100,560,420];
-e1_opt.variant = 4;          % Show 1 (default), 2 or 4 plots
+e1_opt.fig_size = [100,100,600,500];
+e1_opt.variant = 1;          % Show 1 (default), 2 or 4 plots
 
 % FRF plot
 plot_error_sys1(e1_opt);

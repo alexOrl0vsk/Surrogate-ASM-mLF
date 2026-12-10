@@ -138,7 +138,7 @@ plt_opt.H = @(x) eval_msd_modal(x,params);           % FOM handle
 plt_opt.g = @(x) g_AS([x(:,1), x(:,2:end) * U1]);    % ASM ROM handle
 
 % Save the 3 surfaces plots
-plt_opt.save_figs = true;   
+% plt_opt.save_figs = true;   
 plt_opt.save_name = "ord_" +  join(string(info_AS.ord), "_");
 
 % Specify custom frequency grid
@@ -196,82 +196,16 @@ omega = logspace(-2,2,101);
 e1_opt.omega = omega;
 e1_opt.param_val = param_val1;
 
-e1_opt.save = 1;
+% e1_opt.save = 1;
 e1_opt.fig_name = "ASM pROM";
-e1_opt.fig_size = [100,100,560,420];
-e1_opt.variant = 1;          % Show 1 (default), 2 or 4 plots
+% e1_opt.fig_size = [100,100,560,420];
+e1_opt.variant = 4;          % Show 1 (default), 2 or 4 plots
 
 plot_error_sys1(e1_opt);
 
-%% Simulation error 
-
-
-ROM = AS_loew.ROM;
-fig_loc = [100,100, 1000, 600];
-param_val1 = -1 + 2.*rand(1,3);
-
-[~, FOM1, ROM1] = get_error_sys_AS(FOM.sys, ROM, param_val1, U1);
-
-
-N_id = 8192;  % number of samples
-T_end = 100;
-A = 10;
-
-clock = 10;   % PRBS clock period 
-
-r1 = idinput(N_id,'sine',[0.01 50],[-A A],[100,10,1]);  % [NumSinusoids,NumTrials,GridSkip]
-r2 = idinput(N_id,'prbs',[0 1/clock],[-A A]); % 
-
-r1 = r1 + randn([N_id,1]);
-r2 = r2 + rand([N_id,1]);
-
-
-clc;
-tt = linspace(0,T_end,N_id);
-
-[y1_FOM, tt1] = lsim(FOM1,r1,tt);
-[y2_FOM, tt2] = lsim(ROM1,r2,tt);
-
-[y1_ROM, tt1] = lsim(ROM1,r1,tt);
-[y2_ROM, tt2] = lsim(ROM1,r2,tt);
-
-err1 = y1_FOM - y1_ROM;
-err2 = y2_FOM - y2_ROM;
-
-figure,tiledlayout(2,2,'TileSpacing','compact','Padding','compact');
-
-t1 = nexttile;
-plot(tt2,r1,'b', 'LineWidth', 1.2);
-xlabel(t1,"time [s]",'Interpreter','latex','FontSize',12);
-ylabel(t1,"Input u(t) [N]",'Interpreter','latex','FontSize',12);
-ylim([-1.1*A 1.1*A])
-title(t1,"Random phase multisine",'Interpreter','latex','FontSize',14);
-t2 = nexttile;
-plot(tt1,y1_FOM,'k', 'LineWidth', 1.2); hold on;
-plot(tt1,y1_ROM,'r--', 'LineWidth', 1.2); 
-plot(tt1,err1,'m', 'LineWidth', 1.2);  grid on;
-legend(t2,"FOM","ROM","error")
-xlabel(t2,"time [s]",'Interpreter','latex','FontSize',12);
-ylabel(t2,"position [m]",'Interpreter','latex','FontSize',12);
-title(t2,"Multisine simulation output",'Interpreter','latex','FontSize',14);
-
-
-t3 = nexttile;
-plot(tt2,r2,'b', 'LineWidth', 1.2); grid on;
-xlabel(t3,"time [s]",'Interpreter','latex','FontSize',12);
-ylabel(t3,"Input u(t) [N]",'Interpreter','latex','FontSize',12);
-title(t3,"PRBS input signal",'Interpreter','latex','FontSize',14);
-ylim([-1.1*A 1.1*A])
-set(gcf,'position',[fig_loc(1),fig_loc(2),fig_loc(3),fig_loc(4)])
-t4 = nexttile;
-plot(tt2,y2_FOM,'k', 'LineWidth', 1.2);  hold on;
-plot(tt2,y2_ROM,'r--', 'LineWidth', 1.2); 
-plot(tt2,err2,'m', 'LineWidth', 1.2); grid on;
-legend(t4,"FOM","ROM","error")
-xlabel(t4,"time [s]",'Interpreter','latex','FontSize',12);
-ylabel(t4,"position [m]",'Interpreter','latex','FontSize',12);
-title(t4,"PRBS simulation output",'Interpreter','latex','FontSize',14);
-
+% Simulation error 
+[~, FOM1, ROM1] = get_error_sys_AS(FOM.sys, AS_loew.ROM, param_val1, U1);
+plot_sim_error(FOM1, ROM1)
 
 %% Error system many
 n_trials = 100;
@@ -291,7 +225,7 @@ nexttile(t); title(t,"Bode for the error system $\Sigma - \Sigma_{r}$ ",'Interpr
 semilogx(omega,errors_mag); grid;
 ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
-exportgraphics(gcf, "bode_many.png", "Resolution", 600);
+% exportgraphics(gcf, "bode_many.png", "Resolution", 600);
 
 % Mgrid3 = gridureal(FOM.sys,'d_m',3,'d_k',3,'d_c',3); 
 % figure,bode(FOM.sys, Mgrid3);

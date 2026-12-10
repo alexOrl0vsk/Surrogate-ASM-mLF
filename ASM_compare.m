@@ -2,31 +2,25 @@
 clc,clear,close all
 rng(42);  % For reproducibility of minlfr1() & the active subspace vector
 params = get_msd_params(50);
-% Heuristic from active subspace book chapter 3
-%       a -> oversampling factor,
-%       r -> active subspace size
-% makeM_ = @(a, r, n_p) 2*ceil(a * r * log(n_p));     
-% AS.a = 100;                                         % over-sampling factor (recommended 2 - 10) 
 AS.r = 1;                                             % active subpace dimension
 AS.M_MC = 1000; %makeM_(AS.a, AS.r, 4);               % number of Monter Carlo samples
 AS.M_boot = 10000;                                    % for bootstrap interval 
 AS.n_p = 3;
 
-AS.f_min = -1;
-AS.f_max = 1;
+% AS.f_min = -1;
+% AS.f_max = 1;
 
-% AS.f_min = 1e-1*1j;       % + abs(grad) gives a better subspace 
-% AS.f_max = 100j;
+AS.f_min = 1e-1*1j;       % + abs(grad) gives a better subspace 
+AS.f_max = 100j;
 
 % (1) Sample the param space + freqs
-AS.samples_f = AS.f_min + (AS.f_max - AS.f_min).*rand(1, AS.M_MC ); % (1 x M) 
-% AS.samples_f = sort([AS.samples_f conj(AS.samples_f)]);
-AS.samples_p = -1 + 2*rand(AS.n_p, AS.M_MC);                               % (n_p x M) 
+AS.samples_f = AS.f_min + (AS.f_max - AS.f_min).*rand(1, AS.M_MC );    % (1 x M) 
+AS.samples_p = -1 + 2*rand(AS.n_p, AS.M_MC);                           % (n_p x M) 
 % (2) Get gradients
 AS.grad_evals = zeros(3,AS.M_MC);
 for i = 1:AS.M_MC
-    AS.grad_evals(:,i) = eval_grad_msd(AS.samples_f(i), AS.samples_p(:,i), params);   % (n_p x M) 
-    % AS.grad_evals(:,i) = abs(eval_grad_msd(AS.samples_f(i), AS.samples_p(:,i), params));   % for complex f values
+    % AS.grad_evals(:,i) = eval_grad_msd(AS.samples_f(i), AS.samples_p(:,i), params);   % (n_p x M) 
+    AS.grad_evals(:,i) = abs(eval_grad_msd(AS.samples_f(i), AS.samples_p(:,i), params));   % for complex f values
 end                        
 % (3) Get sqrt of (1/M) * sum_i(grad_x * grad_x') = U * L * U'
 AS.G = 1/sqrt(AS.M_MC) * AS.grad_evals;
@@ -76,7 +70,7 @@ end
 % grid on;
 
 
-U1 = U(:, 1:AS.r)        % U1 is (n_p x n_r) = (3 x 2)
+U1 = U(:, 1:AS.r)        % U1 is (n_p x n_r) = (3 x 1)
 
 %% Active subspace Loewner 4D to 2D 
 % x is (N_evals, x_act + 1)
@@ -221,14 +215,23 @@ sim_config.FOM = FOM1;
 sim_config.ROM1 = minreal(ROM1);        % Loewner pROM
 sim_config.ROM2 = minreal(ROM2);        % ASM Loewner pROM
 
-N_id = 1000;
+sim_config.rom_lbls = ["mLF order ("+num2str(lag_info.ord)+")", "ASM mLF order ("+num2str(info_AS.ord)+")"];
+sim_config.fig_name = "Simple MSD";
+sim_config.fig_size = [100,100, 800, 600];
 
+N_id = 1000;
+T_end = 100;
+sim_config.sim_time = linspace(0,T_end,N_id)';
 
 sim_config.input = idinput(N_id,'rgs');
 sim_config.input_name = "RGS";
-sim_config.sim_time = linspace(0,100,N_id)';
 
-sim_config.fig_size = [100,100, 800, 600];
+% sim_config.input = idinput(N_id,'sine',[0.01 1],[-10 10],[100,10,1]); 
+% sim_config.input_name = "Multisine";
+
+clock = 5;
+sim_config.input =  idinput(N_id,'prbs',[0 1/clock],[-10 10]); % 
+sim_config.input_name = "PRBS clock = "+num2str(clock);
 
 
 plot_sim_compare(sim_config)
