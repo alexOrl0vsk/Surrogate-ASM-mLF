@@ -23,24 +23,11 @@ config.verbose = true;
 config.ord_tol     = 1e-6;                            % sigma tolerance value
 config.method_null = 'svd0';
 config.method      = 'full';
-% config.ord_obj     = [24 2 3 2];                    % specify order directly 
+% config.ord_obj     = [20 1 1 1];                    % specify order directly 
 % config.ord_N       = 20;
-config.ord_show    = true;                          % show sigma decay
+% config.ord_show    = true;                          % show sigma decay
 % config.data_min    = true;
 % ---------------------------------------
-
-% Save the 3 surfaces plots
-% config.save_figs = true;   
-
-% Specify custom validation frequency grid
-config.valid_freqs = logspace(-2,2,101) + rand/10;
-
-% Specify custom validation parameter grid
-config.valid_p_2 = linspace(-1,1,51) + rand/10;
-
-% Specify custom validation fixed param values
-valid_p_rem = -1 + 2*rand(3,2);
-config.valid_p_rem = num2cell(valid_p_rem,2);   % (1 x 3) cell with two entries each
 
 % Number of parameters, ranges, number of points 
 loew.n_p = 4;                                             % s, m, k, d
@@ -57,12 +44,34 @@ loew.epsilon = 0.1;            % epsilon shift value
 % loew.spaces = {"conj_log","eps_cheb","eps_cheb","eps_cheb"};
 loew.spaces = {"conj_cheb","even_odd_cheb","even_odd_cheb","even_odd_cheb"};
 % loew.spaces = {"conj_cheb","eps_cheb","eps_cheb","eps_cheb"};
+% loew.spaces = {"conj_log","even_odd_cheb","even_odd_cheb","even_odd_cheb"};
 
 % Other space options in get_split.m, conjugates need n_pts divisible by 4 
 
 % Fit the model
 [out] = run(loew, config);
 out.loew_info.ord             % model order
+
+%% Surface plots
+plt_opt = [];
+plt_opt.H = config.H;      % FOM handle
+plt_opt.g = out.loew_tf;   % ROM handle
+
+% Save the 3 surfaces plots
+% plt_opt.save_figs = true;   
+plt_opt.save_name = "ord_" +  join(string(out.loew_info.ord), "_");
+
+% Specify custom validation frequency grid
+plt_opt.freqs = logspace(-2,2,101) + rand/100;
+
+% Specify custom validation parameter grid
+plt_opt.x2 = linspace(-1,1,51) + rand/10;
+
+% Specify custom validation fixed param values
+plt_opt.fixed_ps = -1 + 2*rand(3,2);   
+
+plt_opt.fig_name = "Model order ("+num2str(out.loew_info.ord)+")";
+plot_surfs(plt_opt);
 %% Discover the active subspace 
 % Heuristic from active subspace book chapter 3
 get_M_MC = @(a, r, n_p) 2*ceil(a * r * log(n_p));     
@@ -145,7 +154,7 @@ grid on;
 % exportgraphics(gcf, "boot_dist.png", "Resolution", 600);
 
 %% Exploit the active subspace
-% AS.r = 1;
+% AS.r = 2;
 U1 = U(:, 1:AS.r)        % U1 is (n_p x n_r) = (3 x 2)
 U2 = U(:, AS.r+1:end);
 
@@ -159,7 +168,7 @@ AS_loew.xlim = [{loew.xlim{1}}, repmat({[-1, 1]}, 1, AS.r)];
 AS_loew.n_pts = [400, 10 .* ones(1,AS.r)];
 % AS_loew.spaces = cellstr(["conj_cheb",repmat("eps_cheb", 1, AS.r)]);
 AS_loew.spaces = cellstr(["conj_cheb",repmat("even_odd_cheb", 1, AS.r)]);
-AS_loew.epsilon = loew.epsilon;
+% AS_loew.epsilon = loew.epsilon;
 
 % config.ord_tol = 1e-5;
 % config.ord_obj = [12 5];
@@ -167,6 +176,13 @@ AS_loew.epsilon = loew.epsilon;
 [AS_out] = run(AS_loew, config);     % use the same configs or edit above this line
 AS_out.loew_info.ord
 
+
+%% ASM pROM surf plots
+plt_opt.H = config.H;
+plt_opt.g = @(x) AS_out.loew_tf([x(:,1), x(:,2:end)*U1]);
+% plt_opt.save_name = "ord_" +  join(string(AS_out.loew_info.ord), "_");
+plt_opt.fig_name = "Model order ("+num2str(AS_out.loew_info.ord)+")";
+[plt_out] = plot_surfs(plt_opt);
 %% LFR
 info = AS_out.loew_info;
 [g,g_info] = mlf.tf_monomial(info.pc,info.w,info.c,false);         % Loewner tf in monomial basis
@@ -179,11 +195,13 @@ info = AS_out.loew_info;
 
 % Drop round off imag noise below tolerance (noise grows with pROM order)
 max_imag = max(  max(abs(imag(g_info.num_coeff(:))))  ,  max(abs(imag(g_info.den_coeff(:))))   );
-imag_tol = 1e-4;
+imag_tol = 1e-5;
 if ( max_imag > imag_tol )
     error("Noise tolernace violated: imag_tol = %.3g, max_imag = %.3g",imag_tol,max_imag)
 end
-g_real = mapSymType(g, "complex", @(z) real(z));  
+g_real = mapSymType(g, "complex", @(z) real(z)); 
+
+% g_real2 = mapSymType(g_real, "complex", @(z) real(z)); 
 
 G_sym = g_real;
 vars_ = symvar(G_sym);
@@ -203,24 +221,88 @@ switch AS.r
 end
 
 G_sym2 = simplify(G_sym_sub);
+
+if AS.r == 1                          % if LFT has a single active variable, factor d_x1 in Horner form 
+    [n_sym,d_sym] = numden(G_sym2);
+    n_horner = horner(n_sym, d_x1);
+    d_horner = horner(d_sym, d_x1);
+    g_horner = n_horner / d_horner ;
+    G_lfr_horner = sym2lfr(g_horner);
+    G_horner_1 = minlfr1(G_lfr_horner);
+    ROM_horner = lfr2rob(G_horner_1);
+    % [aa_horner,bb_horner,cc_horner,dd_horner,unc_horner] = lfrdata(G_lfr_horner);
+    % figure,plot(bb/max(abs(bb(:))),'rd');hold on ; plot(cc/max(abs(cc(:))),'bs'); grid on;
+    % xlabel("index j", 'Interpreter', 'latex', 'FontSize', 10);
+    % title("Normalized LFR entries", 'Interpreter', 'latex', 'FontSize', 10);
+    % legend("B(j)","C(j)", 'Interpreter', 'latex', 'FontSize', 10);
+    % figure,plot(abs(eig(aa))/max(abs(eig(aa))),'rd');hold on ; grid on;
+    % xlabel("index j", 'Interpreter', 'latex', 'FontSize', 10);
+    % title("Normalized LFR entries", 'Interpreter', 'latex', 'FontSize', 10);
+    % legend("$\lambda(A)$",, 'Interpreter', 'latex', 'FontSize', 10);
+    % figure,sigma(ROM_horner,'bd');hold on
+end
+
+
 G_lfr = sym2lfr(G_sym2);
 G_lfr_1 = minlfr1(G_lfr);
 ROM = lfr2rob(G_lfr_1)
+% sigma(ROM,'rd')
+% [aa,bb,cc,dd,unc_] = lfrdata(G_lfr);
+% [M_ROM, Delta_ROM, blk_ROM] = lftdata(ROM);
 
-%% Error system one (run this block multiple times to see unstable ones as well)
+% figure,sigma(FOM.sys); hold on; grid on; 
+% sigma(ROM);legend('FOM','ROM')
+%% Error system one short
 min_ = -1;
 max_ = 1;
-param_vals = min_ + (max_ - min_) .*rand(1,3);
-% param_vals = [1,0,1];
-param_str = sprintf("$\\delta_m$ = %.3f, $\\delta_k$ = %.3f, $\\delta_d$ = %.3f",param_vals);
 
-[error_sys, FOM1, ROM1] = get_error_sys_AS(FOM.sys, ROM, param_vals, U1);
+param_val_1 = min_ + (max_ - min_) .*rand(1,3);
+omega = logspace(-2,2,101);
+
+e1_opt = [];
+e1_opt.ASM = true;
+e1_opt.U1 = U1;
+
+e1_opt.FOM = FOM.sys;
+e1_opt.ROM = ROM;
+e1_opt.omega = omega;
+e1_opt.param_val = param_val_1;
+
+% config_e1.save = 1;
+% e1_opt.save_name = "bode1.png";
+% plot_error_sys_stab(e1_opt);
+
+
+
+% Simulation error 
+stab_opt = [];
+stab_opt.tol = 10;
+stab_opt.offset = 0;
+
+
+
+
+[H_e, FOM1, ROM1, ROM1_stab] = force_stab_AS(FOM.sys, ROM, param_val_1, U1, stab_opt);
+
+plot_sim_error(FOM1, ROM1_stab)
+
+
+%% Error sys one long
+min_ = -1;
+max_ = 1;
+param_vals_1 = min_ + (max_ - min_) .*rand(1,3);
+% param_vals_1 = [1,0,1];
+omega = logspace(-2,2,101);
+
+param_str = sprintf("$\\delta_m$ = %.3f, $\\delta_k$ = %.3f, $\\delta_d$ = %.3f",param_vals_1);
+
+[error_sys, FOM1, ROM1] = get_error_sys_AS(FOM.sys, ROM, param_vals_1, U1);
 
 stab_opt.tol = 10;
 stab_opt.offset = 0;
-[error_sys_stab, ~, ~, ROM1_stab] = force_stab_AS(FOM.sys, ROM, param_vals, U1, stab_opt);
+[error_sys_stab, ~, ~, ROM1_stab] = force_stab_AS(FOM.sys, ROM, param_vals_1, U1, stab_opt);
 
-omega = logspace(-2,2,301);
+
 [mag_FOM, phase_FOM] = bode(FOM1,omega);
 [mag_ROM, phase_ROM] = bode(ROM1,omega);
 [mag_ROM_stab, phase_ROM_stab] = bode(ROM1_stab,omega);
@@ -231,18 +313,18 @@ omega = logspace(-2,2,301);
 figure, t = tiledlayout(2,1,'TileSpacing','compact','Padding','tight');
 title(t,"Bode for "+ param_str,'Interpreter','latex','FontSize',14);
 t1 = nexttile(t);
-s1 = semilogx(omega,20*log10(squeeze(mag_FOM)),'k', 'LineWidth', 1.2,'DisplayName','FOM'); hold on;
-s2 = semilogx(omega,20*log10(squeeze(mag_ROM)),'r--', 'LineWidth', 1.2,'DisplayName','ROM'); grid on;
-s3 = semilogx(omega,20*log10(squeeze(mag_ROM_stab)),'b--', 'LineWidth', 1.2,'DisplayName',"$\mathrm{ROM}_{-}$"); grid on;
+s1 = semilogx(omega,20*log10(squeeze(mag_FOM)),'k', 'LineWidth', 1.2,'DisplayName',"$\Sigma$"); hold on;
+s2 = semilogx(omega,20*log10(squeeze(mag_ROM)),'r--', 'LineWidth', 1.2,'DisplayName',"$\Sigma_r$"); grid on;
+s3 = semilogx(omega,20*log10(squeeze(mag_ROM_stab)),'b--', 'LineWidth', 1.2,'DisplayName',"$\Sigma_r^{-}$"); grid on;
 ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
 t2 = nexttile();
-semilogx(omega,squeeze(phase_FOM),'k', 'LineWidth', 1.2); hold on;
-semilogx(omega,squeeze(phase_ROM),'r--', 'LineWidth', 1.2);grid on;
-semilogx(omega,squeeze(phase_ROM_stab),'b--', 'LineWidth', 1.2);grid on;
+semilogx(omega,wrapTo360(squeeze(phase_FOM)),'k', 'LineWidth', 1.2); hold on;
+semilogx(omega,wrapTo360(squeeze(phase_ROM)),'r--', 'LineWidth', 1.2);grid on;
+semilogx(omega,wrapTo360(squeeze(phase_ROM_stab)),'b--', 'LineWidth', 1.2);grid on;
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
 ylabel("phase [deg]",'Interpreter','latex','FontSize',12);
-legend(t2,[s1,s2,s3],'Location','best', 'interpreter','latex','FontSize',10)
-% exportgraphics(gcf, "Bode_1.png", "Resolution", 600);
+legend(t2,[s1,s2,s3],'Location','best', 'interpreter','latex','FontSize',12)
+exportgraphics(gcf, "Bode_1.png", "Resolution", 600);
 
 % figure, t = tiledlayout(2,2,'TileSpacing','compact','Padding','tight');
 % t1 = nexttile(t,[1,2]);
@@ -253,7 +335,7 @@ ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
 legend("$\Sigma - \Sigma_r$", "$\Sigma - \Sigma_r^{{-}}$", 'Location','ne', 'interpreter','latex','FontSize',14)
 title(t1,"Error Bode for "+ param_str,'Interpreter','latex','FontSize',14);
-% exportgraphics(gcf, "Bode_error_1.png", "Resolution", 600);
+exportgraphics(gcf, "Bode_error_1.png", "Resolution", 600);
 
 step_t = 120;
 [step_fom, t_fom] = step(FOM1,step_t);
@@ -271,7 +353,7 @@ ylabel("y(t) [m] ",'Interpreter','latex','FontSize',12);
 grid on;ylim([0,1.1*max(max(step_fom), max(step_rom_stab))]);
 xlim([0, min([step_t,t_fom(end),t_rom(end),t_stab(end)])])
 legend("FOM","ROM","$\mathrm{ROM}_{\mathbf{-}}$",'Location','ne','interpreter','latex','FontSize',12);
-% exportgraphics(gcf, "Step1.png", "Resolution", 600);
+exportgraphics(gcf, "Step1.png", "Resolution", 600);
 
 % t3 = nexttile(); 
 figure
@@ -279,13 +361,17 @@ pzmap(FOM1,'k'); hold on;
 pzmap(ROM1,'r'); 
 pzmap(ROM1_stab,'b'); 
 legend("FOM","ROM","$\mathrm{ROM}\_{-}$",'Location','best','interpreter','latex','FontSize',12);
-% exportgraphics(gcf, "PZ1.png", "Resolution", 600);
+exportgraphics(gcf, "PZ1.png", "Resolution", 600);
 %% Error system many
 n_trials = 50;
 min_ = -1;
 max_ = 1;
 param_vals = min_ + (max_ - min_) .*rand(n_trials,3);
 % param_vals = min_ + (max_ - min_) .*lhsdesign(n_trials,3);
+stab_opt = [];
+stab_opt.tol = 10;
+stab_opt.offset = 0;
+omega = logspace(-2,2,301);
 errors_mag = zeros(length(omega),n_trials);
 errors_mag_stab = zeros(length(omega),n_trials);
 for i = 1:n_trials
@@ -298,22 +384,22 @@ for i = 1:n_trials
     errors_mag_stab(:,i) = 20*log10(squeeze(mag_e));
 end
 %% Plot error system many
-figure, t = tiledlayout(1,2,'TileSpacing','compact','Padding','compact');
-title(t,"Bode for the error system ",'Interpreter','latex','FontSize',14);
-t1 = nexttile();
-semilogx(omega,errors_mag); grid; 
-ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
-title("$\Sigma - \Sigma_{r}$ ",'Interpreter','latex','FontSize',14);
-t2 = nexttile(); 
-semilogx(omega,errors_mag_stab); grid;
+% figure, t = tiledlayout(1,2,'TileSpacing','compact','Padding','compact');
+% title(t,"Bode for the error system ",'Interpreter','latex','FontSize',14);
+% t1 = nexttile();
+% semilogx(omega,errors_mag); grid; 
 % ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
-xlabel(t,"frequency [rad/s]",'Interpreter','latex','FontSize',12);
-title("$\Sigma - \Sigma_{r}^{{-}}$ ",'Interpreter','latex','FontSize',14);
-% exportgraphics(gcf, "Bode_many_both.png", "Resolution", 600);
+% title("$\Sigma - \Sigma_{r}$ ",'Interpreter','latex','FontSize',14);
+% t2 = nexttile(); 
+% semilogx(omega,errors_mag_stab); grid;
+% % ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
+% xlabel(t,"frequency [rad/s]",'Interpreter','latex','FontSize',12);
+% title("$\Sigma - \Sigma_{r}^{{-}}$ ",'Interpreter','latex','FontSize',14);
+% % exportgraphics(gcf, "Bode_many_both.png", "Resolution", 600);
 
 % omega = logspace(-2,2,301);
 % Mgrid3 = gridureal(FOM.sys,'d_m',3,'d_k',3,'d_c',3); 
-% figure,bode(FOM.sys, Mgrid3, omega);
+% figure,bode(FOM.sys, Mgrid3, omega); grid
 % figure,pzmap(FOM.sys, Mgrid3);
 
 % ROMgrid = gridureal(ROM,'d_x1',10);   % add active vars: d_x2, d_x3 
@@ -321,19 +407,21 @@ title("$\Sigma - \Sigma_{r}^{{-}}$ ",'Interpreter','latex','FontSize',14);
 % figure,bode(ROM, ROMgrid, omega);
 % figure,pzmap(ROM, ROMgrid);
 
-% figure, t = tiledlayout(1,1,'TileSpacing','compact','Padding','compact');
-% t1 = nexttile();
-% semilogx(omega,errors_mag); grid; 
-% ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
-% xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
-% title("Bode for the error system $\Sigma - \Sigma_{r}$",'Interpreter','latex','FontSize',14);
-% exportgraphics(gcf, "Bode_many_rom.png", "Resolution", 600);
+figure, t = tiledlayout(1,1,'TileSpacing','compact','Padding','compact');
+t1 = nexttile();
+semilogx(omega,errors_mag); grid; 
+ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
+xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
+title("Bode for the error system $\Sigma - \Sigma_{r}$",'Interpreter','latex','FontSize',14);
+exportgraphics(gcf, "Bode_many_rom.png", "Resolution", 600);
+
 % 
-% % 
-% figure, t = tiledlayout(1,1,'TileSpacing','compact','Padding','compact');
-% t1 = nexttile();
-% semilogx(omega,errors_mag_stab); grid;
-% ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
-% xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
-% title("Bode for the error system $\Sigma - \Sigma_{r}^{{-}}$ ",'Interpreter','latex','FontSize',14);
-% exportgraphics(gcf, "Bode_many_rom_stab.png", "Resolution", 600);
+figure, t = tiledlayout(1,1,'TileSpacing','compact','Padding','compact');
+t1 = nexttile();
+semilogx(omega,errors_mag_stab); grid;
+ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
+xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
+title("Bode for the error system $\Sigma - \Sigma_{r}^{{-}}$ ",'Interpreter','latex','FontSize',14);
+exportgraphics(gcf, "Bode_many_rom_stab.png", "Resolution", 600);
+
+

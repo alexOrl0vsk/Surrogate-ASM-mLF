@@ -15,6 +15,15 @@ arguments
     U1 
     opt struct
 end
+
+if ~isfield(opt,'tol')
+    opt.tol = 10;
+end
+
+if ~isfield(opt,'offset')
+    opt.offset = 0;
+end
+
 m = param_vals(1);
 k = param_vals(2);
 c = param_vals(3);

@@ -84,7 +84,7 @@ U2 = U(:, AS.r+1:end);
 % x2 = U2' * AS.samples_p;
 % % approximate x ~ x1 = W W' x 
 % x_approx = U1 * x1;   
-%% active subspace Loewner 4D to 2D 
+%% Active subspace Loewner 4D to 2D 
 % x is (N_evals, x_act + 1)
 AS_loew.H = @(x) eval_msd_modal([x(:,1), x(:,2:end) * U1'], params); 
 
@@ -92,17 +92,17 @@ switch AS.r
     case 3 
         AS_loew.n_p = 3;             
         AS_loew.xlim = {[0.01j, 100j], [-1, 1], [-1, 1], [-1, 1]};
-        AS_loew.n_pts = [100, 20, 20, 20];                          % s, x_a1, x_a2, x_a3 
+        AS_loew.n_pts = [100, 20, 20, 20];                          % s, d_x1, d_x2, d_x3 
         AS_loew.log_spaced = [1,0,0,0];
     case 2 
         AS_loew.n_p = 2;             
         AS_loew.xlim = {[0.01j, 100j], [-1, 1], [-1, 1]};
-        AS_loew.n_pts = [100, 20, 20];                          % s, x_a1, x_a2 
+        AS_loew.n_pts = [100, 20, 20];                          % s, d_x1, d_x2 
         AS_loew.log_spaced = [1,0,0];
     case 1 
         AS_loew.n_p = 1;             
         AS_loew.xlim = {[0.01j, 100j], [-1, 1]};
-        AS_loew.n_pts = [100, 20];                          % s, x_a1,
+        AS_loew.n_pts = [100, 20];                          % s, d_x1,
         AS_loew.log_spaced = [1,0];
     otherwise
         error("Invalid AS size")
@@ -128,83 +128,33 @@ opt.method      = 'full';
 % opt.ord_N       = 20;
 opt.ord_show    = true;
 % opt.data_min    = true;
-[r_loeAS,i1_AS]  = mlf.alg1(AS_loew.tab, AS_loew.p_c, AS_loew.p_r, opt);
+[g_AS,info_AS]  = mlf.alg1(AS_loew.tab, AS_loew.p_c, AS_loew.p_r, opt);
 toc
 
 % i1_AS.ord 
 %% Validate AS Loewner
-ID2 = 2;                    % Y-axis var (2, 3, 4) = (m, k, d)
-CASE = 'INT';               % 'INT' -> interpolation range, 'EXT' -> extrapolation
-EXTR_GAIN = 1.5;            % extrapolation range gain
+plt_opt = [];
+plt_opt.H = @(x) eval_msd_modal(x,params);           % FOM handle
+plt_opt.g = @(x) g_AS([x(:,1), x(:,2:end) * U1]);    % ASM ROM handle
 
-delta_lbls = ["$\delta_m$","$\delta_k$", "$\delta_d$"];
-rem = setdiff([2,3,4], ID2, 'sorted');     % remaining 2 axes
-xaxis_lbl = delta_lbls(ID2 - 1);
-title_lbls = delta_lbls(rem - 1);
+% Save the 3 surfaces plots
+plt_opt.save_figs = true;   
+plt_opt.save_name = "ord_" +  join(string(info_AS.ord), "_");
 
-switch CASE
-    case 'INT'
-        x1 = logspace(-2,1,101);                                                % [-0.01, 10] rad/s
-        x2 = linspace(AS_loew.xlim{2}(1), AS_loew.xlim{2}(2) , 101) + rand(1)/100; 
-    case 'EXT'
-        x1 = logspace(-3,2,100);                                                % [-0.001, 100] rad/s
-        x2 = EXTR_GAIN * linspace(AS_loew.xlim{2}(1), AS_loew.xlim{2}(2) , 101) + rand(1)/100; 
-end
-[X,Y] = meshgrid(x1,x2);
-tab_ref = zeros(numel(x2),numel(x1));
-tab_app1 = zeros(numel(x2),numel(x1));
+% Specify custom frequency grid
+plt_opt.freqs = logspace(-2,1,101) + rand/100;
 
-rnd_p = -1 + 2*rand(1,2);            % for FULL space 
-H = @(x) eval_msd_modal(x,params); 
+% Specify custom parameter grid
+plt_opt.x2 = linspace(-1,1,51) + rand/10;
 
-for ii = 1:numel(x1)
-    for jj = 1:numel(x2)
-        s = 1j*x1(ii);             % IMAG !
-        p = [x2(jj) rnd_p]; 
-        tab_ref(jj,ii)  = H([s, p]);
-        tab_app1(jj,ii) = r_loeAS([s, p * U1]);
-    end
-end
+% Specify custom validation fixed param values
+plt_opt.fixed_ps = -1 + 2*rand(3,2);   
 
-tab_ref_db = 20*log10(abs(tab_ref));                 % gain [dB]
-tab_approx_db = 20*log10(abs(tab_app1));
-
-abs_err = abs(tab_ref - tab_app1); 
-% error = log10(abs_err ./ max(abs(tab_ref(:))));     % log relative error over max
-error = log10(abs_err ./ abs(tab_ref));               % log relative error
-% error = log10(abs_err );                            % log abs error
-
-
-t1_str = "For " +title_lbls(1) +" = " + num2str(rnd_p(1),3) + ", " +title_lbls(2) +" = "+ num2str(rnd_p(2),3);
-% t_str = "pROM order ("+num2str(i1_r.ord)+")";
-
-figure, 
-t = tiledlayout(1,2,'TileSpacing','compact','Padding','compact');
-t1 = nexttile(t); 
-surf(X,Y,tab_approx_db,'EdgeColor','none'), hold on;  grid on
-surf(X,Y,tab_ref_db,'EdgeColor','k','FaceColor','none','LineWidth',0.1)
-view(25,15)
-% scatter3(x1(col_idx),x2(row_idx),tab_approx_db(row_idx,col_idx),'r.') % max error point 
-xlabel('frequency [rad/s]','Interpreter','latex','FontSize',10)
-ylabel(xaxis_lbl,'Interpreter','latex','FontSize',12)
-zlabel('magnitude [dB]','Interpreter','latex','FontSize',10)
-title(t1_str,'Interpreter','latex','FontSize',12)
-zlim([min(tab_ref_db(:)) max(tab_ref_db(:))]), 
-set(gca,'xscale','log'), 
-axis tight, 
-
-t2 = nexttile(t); 
-imagesc(error,'XData',x1,'YData',x2)
-hold on, grid on, 
-xlabel('frequency [rad/s]','Interpreter','latex','FontSize',10)
-ylabel(xaxis_lbl,'Interpreter','latex','FontSize',12)
-title(t2,'Log relative error','Interpreter','latex','FontSize',12)
-colorbar,
-set(gca,'xscale','log')
-
-
+plt_opt.verbose = true;
+plt_opt.fig_name = "Model order ("+num2str(info_AS.ord)+")";
+plot_surfs(plt_opt);
 %% ROM lfr
-[AS_loew.g, AS_loew.g_info] = mlf.tf_monomial(i1_AS.pc,i1_AS.w,i1_AS.c,false);       % Loewner tf in monomial basis
+[AS_loew.g, AS_loew.g_info] = mlf.tf_monomial(info_AS.pc,info_AS.w,info_AS.c,false);       % Loewner tf in monomial basis
 % [g2,info2] = mlf.tf_lagrangian(i1_r.pc,i1_r.w,i1_r.c,true);  % in Lagrange
 
 G_sym = AS_loew.g;
@@ -230,41 +180,99 @@ G_lfr_1 = minlfr1(G_lfr);
 % G_lfr_nd = minlfr(G_lfr);   % doesn't help ...
 
 AS_loew.ROM = lfr2rob(G_lfr_1);
-FOM = get_FOM_msd(params);
+AS_loew.ROM
+
 %% Error system one
-min_ = -1;
-max_ = 1;
-param_vals = min_ + (max_ - min_) .*rand(1,3);
-% param_vals = [0,0,0];
-param_str = sprintf("$\\delta_m$ = %.3f, $\\delta_k$ = %.3f, $\\delta_d$ = %.3f",param_vals);
-[error_sys, FOM1, ROM1] = get_error_sys_AS(FOM.sys, AS_loew.ROM, param_vals, U1);
+FOM = get_FOM_msd(params);
+e1_opt = [];
+e1_opt.FOM = FOM.sys;
+e1_opt.ROM = AS_loew.ROM;
+e1_opt.ASM = true;          % specify ASM is used
+e1_opt.U1 = U1;
 
-omega = logspace(-3,2,201);
-[mag_FOM, phase_FOM] = bode(FOM1,omega);
-[mag_ROM, phase_ROM] = bode(ROM1,omega);
-[mag_e, phase_e] = bode(error_sys,omega);
+param_val1 = -1 + 2.*rand(1,3);
+omega = logspace(-2,2,101); 
 
-figure, t = tiledlayout(2,1,'TileSpacing','compact','Padding','tight');
-title(t,"Bode for "+ param_str,'Interpreter','latex','FontSize',14);
-t1 = nexttile(t);
-s1 = semilogx(omega,20*log10(squeeze(mag_FOM)),'k', 'LineWidth', 1.2,'DisplayName','FOM'); hold on;
-s2 = semilogx(omega,20*log10(squeeze(mag_ROM)),'r--', 'LineWidth', 1.2,'DisplayName','ROM'); grid on;
-s3 = semilogx(omega,20*log10(squeeze(mag_e)),'b.', 'MarkerSize', 6,'DisplayName',"$\Sigma - \Sigma_r$"); grid on;
-ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
+e1_opt.omega = omega;
+e1_opt.param_val = param_val1;
 
-t2 = nexttile(t);
-s4 = semilogx(omega,squeeze(phase_FOM),'k', 'LineWidth', 1.2); hold on;
-semilogx(omega,squeeze(phase_ROM)-360,'r--', 'LineWidth', 1.2);grid on;
-% semilogx(omega,squeeze(phase_e)-2*360,'b.', 'LineWidth', 1.2);grid on;
-xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
-ylabel("phase [deg]",'Interpreter','latex','FontSize',12);
-% set(findall(gcf, 'Type', 'line'), 'LineWidth', 1.2);
-legend(t2,[s1,s2,s3],'Location','best', 'interpreter','latex','FontSize',9)
+e1_opt.save = 1;
+e1_opt.fig_name = "ASM pROM";
+e1_opt.fig_size = [100,100,560,420];
+e1_opt.variant = 1;          % Show 1 (default), 2 or 4 plots
 
-figure, t = tiledlayout(1,2,'TileSpacing','compact','Padding','tight');
-t2 = nexttile(t); step(FOM1); hold on; step(ROM1,'r--'); grid on;
-legend("FOM","ROM",'Location','best','interpreter','latex');%ylim([0,2])
-t3 = nexttile(t); pzmap(FOM1); hold on; pzmap(ROM1,'r--'); 
+plot_error_sys1(e1_opt);
+
+%% Simulation error 
+
+
+ROM = AS_loew.ROM;
+fig_loc = [100,100, 1000, 600];
+param_val1 = -1 + 2.*rand(1,3);
+
+[~, FOM1, ROM1] = get_error_sys_AS(FOM.sys, ROM, param_val1, U1);
+
+
+N_id = 8192;  % number of samples
+T_end = 100;
+A = 10;
+
+clock = 10;   % PRBS clock period 
+
+r1 = idinput(N_id,'sine',[0.01 50],[-A A],[100,10,1]);  % [NumSinusoids,NumTrials,GridSkip]
+r2 = idinput(N_id,'prbs',[0 1/clock],[-A A]); % 
+
+r1 = r1 + randn([N_id,1]);
+r2 = r2 + rand([N_id,1]);
+
+
+clc;
+tt = linspace(0,T_end,N_id);
+
+[y1_FOM, tt1] = lsim(FOM1,r1,tt);
+[y2_FOM, tt2] = lsim(ROM1,r2,tt);
+
+[y1_ROM, tt1] = lsim(ROM1,r1,tt);
+[y2_ROM, tt2] = lsim(ROM1,r2,tt);
+
+err1 = y1_FOM - y1_ROM;
+err2 = y2_FOM - y2_ROM;
+
+figure,tiledlayout(2,2,'TileSpacing','compact','Padding','compact');
+
+t1 = nexttile;
+plot(tt2,r1,'b', 'LineWidth', 1.2);
+xlabel(t1,"time [s]",'Interpreter','latex','FontSize',12);
+ylabel(t1,"Input u(t) [N]",'Interpreter','latex','FontSize',12);
+ylim([-1.1*A 1.1*A])
+title(t1,"Random phase multisine",'Interpreter','latex','FontSize',14);
+t2 = nexttile;
+plot(tt1,y1_FOM,'k', 'LineWidth', 1.2); hold on;
+plot(tt1,y1_ROM,'r--', 'LineWidth', 1.2); 
+plot(tt1,err1,'m', 'LineWidth', 1.2);  grid on;
+legend(t2,"FOM","ROM","error")
+xlabel(t2,"time [s]",'Interpreter','latex','FontSize',12);
+ylabel(t2,"position [m]",'Interpreter','latex','FontSize',12);
+title(t2,"Multisine simulation output",'Interpreter','latex','FontSize',14);
+
+
+t3 = nexttile;
+plot(tt2,r2,'b', 'LineWidth', 1.2); grid on;
+xlabel(t3,"time [s]",'Interpreter','latex','FontSize',12);
+ylabel(t3,"Input u(t) [N]",'Interpreter','latex','FontSize',12);
+title(t3,"PRBS input signal",'Interpreter','latex','FontSize',14);
+ylim([-1.1*A 1.1*A])
+set(gcf,'position',[fig_loc(1),fig_loc(2),fig_loc(3),fig_loc(4)])
+t4 = nexttile;
+plot(tt2,y2_FOM,'k', 'LineWidth', 1.2);  hold on;
+plot(tt2,y2_ROM,'r--', 'LineWidth', 1.2); 
+plot(tt2,err2,'m', 'LineWidth', 1.2); grid on;
+legend(t4,"FOM","ROM","error")
+xlabel(t4,"time [s]",'Interpreter','latex','FontSize',12);
+ylabel(t4,"position [m]",'Interpreter','latex','FontSize',12);
+title(t4,"PRBS simulation output",'Interpreter','latex','FontSize',14);
+
+
 %% Error system many
 n_trials = 100;
 min_ = -1;
@@ -283,7 +291,7 @@ nexttile(t); title(t,"Bode for the error system $\Sigma - \Sigma_{r}$ ",'Interpr
 semilogx(omega,errors_mag); grid;
 ylabel("magnitude [dB]",'Interpreter','latex','FontSize',12);
 xlabel("frequency [rad/s]",'Interpreter','latex','FontSize',12);
-
+exportgraphics(gcf, "bode_many.png", "Resolution", 600);
 
 % Mgrid3 = gridureal(FOM.sys,'d_m',3,'d_k',3,'d_c',3); 
 % figure,bode(FOM.sys, Mgrid3);

@@ -1,5 +1,6 @@
 %% Synthetic function example 2
 clc,clear,close all
+rng(42)
 
 const.a = 0.7;
 const.b = 0.6;
@@ -15,10 +16,8 @@ dfdx = jacobian(f);
 dfdx_ = matlabFunction(dfdx);
 
 % (1) Samples points, collect value and gradient evals & sample variance
-M = 100;                            % number of Monter Carlo samples 
-max_ = 1; min_ = -1;
-% xx = min_ + (max_ - min_) * lhsdesign(M,n_p);
-xx = min_ + (max_ - min_) * rand(M,n_p);        % row vectors (M_MC x n_p) 
+M = 100;                          % number of Monter Carlo samples 
+xx = -1 + 2 * rand(M,n_p);        % row vectors (M_MC x n_p) 
 
 grad_xx = dfdx_(xx(:,1),xx(:,2),xx(:,3),xx(:,4),xx(:,5));
 
@@ -50,142 +49,127 @@ xticks([1:length(L)])
 xlabel("$\# \lambda$",'Interpreter', 'latex','FontSize',12);
 ylabel('normalized eigenvalue', 'Interpreter', 'latex','FontSize',12);
 title("Normalized eigenvalues of C", 'Interpreter', 'latex','FontSize',14)
+
 %% 5-D Loewner fit 
 n_pts5 = [10, 10, 10, 10, 10];
 xlims5 = {[-1,1], [-1,1], [-1,1], [-1,1], [-1,1]};
-log_spaced5 = zeros(1,5);
+log_spaced5 = zeros(1,5);        % all lin-spaced
 [p_c,p_r,ip] = get_col_row_data(n_pts5,xlims5,log_spaced5);
 
-ok = mlf.check(p_c,p_r);
 [y,x,dim] = mlf.make_tab_vec(H,p_c,p_r);
 tab = mlf.vec2mat(y,dim);
 
 opt = [];
 opt.ord_tol     = 1e-2;                            % sigma tolerance value
-opt.method_null = 'svd';
+opt.method_null = 'svd0';
 opt.method      = 'full';
 % opt.ord_obj     = [2 1 1 1];                       % specify order directly 
 % opt.ord_N       = 5;
 opt.ord_show    = true;
 % opt.data_min    = true;
 [loew_eval_5d, loew_info_5d] = mlf.alg1(tab,p_c,p_r,opt);
-%% 5-D loewner plot
-x1 = linspace(-1,1,201);
-x2 = linspace(-1,1,201);
-[X,Y] = meshgrid(x1,x2);
-tab_ref = zeros(numel(x2),numel(x1));
-tab_app1 = zeros(numel(x2),numel(x1));
-rand_xx = mlf.rand(3,p_r(3:end),false);
-for ii = 1:numel(x1)
-    for jj = 1:numel(x2)
-        param           = [x1(ii)  rand_xx x2(jj)]; 
-        tab_ref(jj,ii)  = H(param);
-        tab_app1(jj,ii) = loew_eval_5d(param);
-    end
-end
-
-abs_err = abs(tab_ref - tab_app1); 
-rel_err = log10(abs_err ./ max(abs(tab_ref(:))));    % log relative error over max
-
-active_evals = zeros(size(x_approx,2),1);
-for ii = 1:size(x_approx,2)
-    active_evals(ii) = loew_eval_5d(x_approx(:,ii)');
-end
-
-figure, t = tiledlayout(1,2,"TileSpacing","compact",'Padding','compact');
-nexttile();
-surf(X,Y,tab_app1,'EdgeColor','none'), hold on
-surf(X,Y,tab_ref,'EdgeColor','k','FaceColor','none','LineWidth',0.1)
-% quiver3(0, 0, 0, U1(1,1), U1(2,1), U1(3,1), 1, 'r', 'LineWidth', 2); 
-% quiver3(0, 0, 0, U1(1,2), U1(2,2), U1(3,2), 1, 'b', 'LineWidth', 2);
-% plot3(x_approx(1,:), x_approx(2,:), active_evals, 'r+', 'MarkerSize', 6, 'LineWidth', 1.5);
-xlabel("$x_1$",'Interpreter','latex')
-ylabel("$x_5$",'Interpreter','latex')
-zlabel("$f(x)$",'Interpreter','latex')
-str_title =("5-D Loewner model");
-% str_title = sprintf("$f(x_1,x_2,x_3) = e^{%.1fx_1 + %.1fx_2+ %.1fx_3}$ \n$\\mathrm{for }\\, x_3 = %.3f$",const.a,const.b,const.c,rand_xx);
-title(str_title,'Interpreter','latex')
-zlim([min(tab_ref(:)), max(tab_ref(:))])
-nexttile();
-imagesc(rel_err,'XData',x1,'YData',x2); grid on;
-xlabel("$x_1$",'Interpreter','latex')
-ylabel("$x_5$",'Interpreter','latex')
-title('Log relative error','Interpreter','latex')
-colorbar,
-% nexttile();
-% scatter3(-U1' * xx', active_evals, 30, 'filled');
-% xlabel('Active variable ($U_1^T x$)', 'Interpreter', 'latex');
-% ylabel('Function Value $f(x)$', 'Interpreter', 'latex');
-% title('Summary Plot', 'Interpreter', 'latex');
-% grid on;
-% nexttile();
-% scatter(-U1' * xx', -U2(:,1)' * xx', 30, 'filled');
-% xlabel('Active variable ($U_1^T x$)', 'Interpreter', 'latex');
-% ylabel('Active variable ($U_2^T x$)', 'Interpreter', 'latex');
-% title('Summary Plot', 'Interpreter', 'latex');
-% grid on;
-
-%% Active subspace Loewner 2-D
-% Make linearly spaced grid in active variables
+%% Active subspace 2-D Loewner fit
+% Make linearly spaced grid in active n_r = 2 variables
 n_pts2 = [20, 20];                       
 xlim2 = {[-1,1], [-1,1]};
 log_spaced_2 = [0,0];                 
 
 [p_c2, p_r2, ip] = get_col_row_data(n_pts2, xlim2, log_spaced_2);
-ok = mlf.check(p_c2, p_r2);
 
 % Hr takes 2-dim row inputs: x is (n_pts x 2)
 Hr = @(x) H(x * U1');                          % (x * U1') is (n_pts x 5) 
 [y,x,dim] = mlf.make_tab_vec(Hr,p_c2,p_r2); 
 tab = mlf.vec2mat(y,dim);
 
-opt = [];
-tic;
-opt.ord_tol     = 1e-2;                            % sigma tolerance value
-opt.method_null = 'svd';
-opt.method      = 'full';
-% opt.ord_obj     = [2 1];                       % specify order directly 
-% opt.ord_N       = 5;
-opt.ord_show    = true;
-% opt.data_min    = true;
+% Use same options as above
 [loew_eval_2d, loew_info_2d] = mlf.alg1(tab,p_c2,p_r2,opt);
-toc
+%% 5-D vs 2-D Loewner plots 
 
-%% Test in original space
-x1 = linspace(-1,1,201);
-x2 = linspace(-1,1,201);
+% Specify indices of the 2 plot axes
+VARY_idx = [1, 5];
 
+% Random indices of the 2 plot axes
+% VARY_idx = randi(5,[1,2]); 
+% if VARY_idx(1) == VARY_idx(2)
+%     VARY_idx(2) = mod(VARY_idx(2) + 1,5);   % if same indices just shift by 1
+% end
+
+% Fixed values for remaining 3 axes
+rand_xx = -1 + 2*rand(1,3);  
+
+rem = setdiff(1:5, VARY_idx);
+all_x = ["$x_1$","$x_2$","$x_3$","$x_4$","$x_5$"];
+
+x1 = linspace(-1,1,151) + rand/10;
+x2 = linspace(-1,1,151) + rand/10;
 [X,Y] = meshgrid(x1,x2);
 
-tab_ref = zeros(numel(x2), numel(x1));
-tab_app2 = zeros(numel(x2), numel(x1));
+tab_ref = zeros(numel(x2),numel(x1));
+tab_approx_5d = zeros(numel(x2),numel(x1));
+tab_approx_2d = zeros(numel(x2), numel(x1));
 
-for ii = 1:numel(x1)
-    for jj = 1:numel(x2)
-        param           = [x1(ii), rand_xx , x2(jj)];    % (1 x 5) 
-        tab_ref(jj,ii)  = H(param);                      % 5-D input
-        tab_app2(jj,ii) = loew_eval_2d(param * U1);      % 2-D input
+p = zeros(1,5);
+for i = 1:numel(x1)
+    for j = 1:numel(x2)
+        p(VARY_idx(1)) = x1(i);
+        p(VARY_idx(2)) = x2(j);
+        p(rem) = rand_xx;
+        tab_ref(j,i)  = H(p);
+        tab_approx_5d(j,i) = loew_eval_5d(p);           % 5-D input
+        tab_approx_2d(j,i) = loew_eval_2d(p * U1);      % 2-D input
     end
 end
 
-abs_err = abs(tab_ref - tab_app2); 
-rel_err = log10(abs_err ./ max(abs(tab_ref(:))));
+% Errors 
+abs_err_5d = abs(tab_ref - tab_approx_5d); 
+rel_err_5d = log10(abs_err_5d ./ abs(tab_ref));                % log relative error 
+% rel_err_5d = log10(abs_err_5d ./ max(abs(tab_ref(:))));      % log relative error over max 
 
+abs_err_2d = abs(tab_ref - tab_approx_2d); 
+rel_err_2d = log10(abs_err_2d ./ abs(tab_ref));                % log relative error 
+% rel_err_2d = log10(abs_err_2d ./ max(abs(tab_ref(:))));      % log relative error over max 
+
+rem_str = "for ";
+for k = 1:3
+    rem_str = rem_str +all_x(rem(k))+" = "+num2str(rand_xx(k),4)+", ";
+end
+rem_str = extractBefore(rem_str, strlength(rem_str) - 1);
+
+% 5-D model plot
+figure; 
+tiledlayout(1,2,"TileSpacing","compact",'Padding','compact');
+nexttile();
+surf(X,Y,tab_approx_5d,'EdgeColor','none'), hold on
+surf(X,Y,tab_ref,'EdgeColor','k','FaceColor','none','LineWidth',0.1)
+xlabel(all_x(VARY_idx(1)),'Interpreter','latex','FontSize',12)
+ylabel(all_x(VARY_idx(2)),'Interpreter','latex','FontSize',12)
+zlabel("$f(x)$",'Interpreter','latex','FontSize',12)
+str_title =("5-D Loewner model");
+title(str_title,'Interpreter','latex','FontSize',14)
+zlim([min(tab_ref(:)), max(tab_ref(:))])
+
+nexttile();
+imagesc(rel_err_5d,'XData',x1,'YData',x2); grid on;
+xlabel("$x_1$",'Interpreter','latex','FontSize',12); ylabel("$x_5$",'Interpreter','latex','FontSize',12)
+title('Log relative error','Interpreter','latex','FontSize',14)
+colorbar,
+
+% 2-D model plot
 figure, t = tiledlayout(1,2,"TileSpacing","compact",'Padding','compact');
 nexttile();
-surf(X,Y,tab_app2,'EdgeColor','none'), hold on
+surf(X,Y,tab_approx_2d,'EdgeColor','none'), hold on
 surf(X,Y,tab_ref,'EdgeColor','k','FaceColor','none','LineWidth',0.1)
-xlabel("$x_1$",'Interpreter','latex')
-ylabel("$x_5$",'Interpreter','latex')
-zlabel("$f(x)$",'Interpreter','latex')
-
-title("2-D Loewner model",'Interpreter','latex')
+xlabel(all_x(VARY_idx(1)),'Interpreter','latex','FontSize',12); 
+ylabel(all_x(VARY_idx(2)),'Interpreter','latex','FontSize',12);
+zlabel("$f(x)$",'Interpreter','latex','FontSize',12);
+title("ASM 2-D Loewner model",'Interpreter','latex','FontSize',14);
 zlim([min(tab_ref(:)), max(tab_ref(:))])
+
 nexttile();
-imagesc(rel_err,'XData',x1,'YData',x2); grid on;
+imagesc(rel_err_2d,'XData',x1,'YData',x2); grid on;
 xlabel("$x_1$",'Interpreter','latex')
 ylabel("$x_5$",'Interpreter','latex')
-title('Log relative error','Interpreter','latex')
+title('Log relative error','Interpreter','latex','FontSize',14);
 colorbar,
 
 
@@ -198,9 +182,9 @@ xx = min_ + (max_ - min_) * rand(n_p, M_valid);        % col vectors (n_p x M_va
 % active_coords = U1' * xx_val ; 
 true_evals = zeros(size(xx, 1), 1);
 loew_evals = zeros(size(xx, 1), 1);
-for ii = 1:size(xx, 2)
-    true_evals(ii) = H(xx(:, ii)');      % true values
-    loew_evals(ii) = loew_eval_2d(xx(:,ii)' * U1); % as a row vec
+for i = 1:size(xx, 2)
+    true_evals(i) = H(xx(:, i)');      % true values
+    loew_evals(i) = loew_eval_2d(xx(:,i)' * U1); % as a row vec
 end
 
 % xx(:,ii)' * U1
@@ -236,9 +220,9 @@ uss_eval_ = @(x) usub_proj(x, U1, uss_2d); % pass full x as a column
 % active_coords = U1' * xx_val ; 
 true_evals = zeros(size(xx, 1), 1);
 lfr_evals = zeros(size(xx, 1), 1);
-for ii = 1:size(xx, 2)
-    true_evals(ii) = H(xx(:, ii)');      % true values
-    lfr_evals(ii) = uss_eval_(xx(:,ii)); % as a row vec
+for i = 1:size(xx, 2)
+    true_evals(i) = H(xx(:, i)');      % true values
+    lfr_evals(i) = uss_eval_(xx(:,i)); % as a row vec
 end
 
 min_f = min(true_evals);
